@@ -19,6 +19,9 @@ use std::path::PathBuf;
 
 use crate::config::ImageMode;
 
+/// Pseudo file path used for a document read from standard input.
+pub const STDIN_PATH: &str = "-";
+
 /// Main application struct that owns the terminal and runs the event loop.
 pub struct App {
     file_path: PathBuf,
@@ -33,6 +36,7 @@ pub struct App {
     wrap_width: Option<u16>,
     editor: Option<String>,
     no_inline_math: bool,
+    stdin_content: Option<Vec<u8>>,
 }
 
 impl App {
@@ -51,6 +55,7 @@ impl App {
             wrap_width: None,
             editor: None,
             no_inline_math: false,
+            stdin_content: None,
         }
     }
 
@@ -107,6 +112,18 @@ impl App {
     #[must_use]
     pub const fn with_no_inline_math(mut self, enabled: bool) -> Self {
         self.no_inline_math = enabled;
+        self
+    }
+
+    /// View markdown `content` read from stdin instead of a file.
+    ///
+    /// The document is shown under the pseudo path [`STDIN_PATH`]; file
+    /// watching and editing are disabled for it.
+    #[must_use]
+    pub fn with_stdin_content(mut self, content: Vec<u8>) -> Self {
+        self.file_path = PathBuf::from(STDIN_PATH);
+        self.browse_mode = false;
+        self.stdin_content = Some(content);
         self
     }
 

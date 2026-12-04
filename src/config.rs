@@ -84,6 +84,38 @@ impl ConfigFlags {
     }
 }
 
+/// Where the markdown content to view comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InputSource {
+    /// Read the document from standard input.
+    Stdin,
+    /// View a file or browse a directory.
+    Path(PathBuf),
+}
+
+/// Decide the input source from the optional positional `PATH` argument.
+///
+/// An explicit `-` means stdin.  With no argument, piped (non-terminal)
+/// stdin is read; otherwise the current directory is browsed.
+///
+/// # Examples
+///
+/// ```
+/// # use std::path::PathBuf;
+/// # use markless::config::{InputSource, resolve_input_source};
+/// assert_eq!(resolve_input_source(Some(PathBuf::from("-")), true), InputSource::Stdin);
+/// assert_eq!(resolve_input_source(None, false), InputSource::Stdin);
+/// assert_eq!(resolve_input_source(None, true), InputSource::Path(PathBuf::from(".")));
+/// ```
+pub fn resolve_input_source(path: Option<PathBuf>, stdin_is_terminal: bool) -> InputSource {
+    match path {
+        Some(p) if p.as_os_str() == "-" => InputSource::Stdin,
+        Some(p) => InputSource::Path(p),
+        None if stdin_is_terminal => InputSource::Path(PathBuf::from(".")),
+        None => InputSource::Stdin,
+    }
+}
+
 pub fn global_config_path() -> PathBuf {
     #[cfg(target_os = "windows")]
     {
@@ -349,6 +381,30 @@ fn parse_theme(s: &str) -> Option<ThemeMode> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn test_resolve_input_source_dash_is_stdin() {
+        let src = resolve_input_source(Some(PathBuf::from("-")), true);
+        assert_eq!(src, InputSource::Stdin);
+    }
+
+    #[test]
+    fn test_resolve_input_source_no_path_with_piped_stdin_is_stdin() {
+        let src = resolve_input_source(None, false);
+        assert_eq!(src, InputSource::Stdin);
+    }
+
+    #[test]
+    fn test_resolve_input_source_no_path_with_terminal_stdin_is_current_dir() {
+        let src = resolve_input_source(None, true);
+        assert_eq!(src, InputSource::Path(PathBuf::from(".")));
+    }
+
+    #[test]
+    fn test_resolve_input_source_explicit_path_is_path_even_when_piped() {
+        let src = resolve_input_source(Some(PathBuf::from("README.md")), false);
+        assert_eq!(src, InputSource::Path(PathBuf::from("README.md")));
+    }
 
     #[test]
     fn test_parse_flag_tokens_extracts_known_flags() {

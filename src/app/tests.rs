@@ -3964,3 +3964,58 @@ fn test_enter_edit_mode_allowed_for_text_file() {
     let model = update(model, Message::EnterEditMode);
     assert!(model.editor_mode, "should enter edit mode for text files");
 }
+
+fn create_stdin_model(content: &str) -> Model {
+    let mut model = Model::new(
+        PathBuf::from(super::STDIN_PATH),
+        Document::empty(),
+        (80, 24),
+    );
+    model.stdin_content = Some(content.as_bytes().to_vec());
+    model
+}
+
+#[test]
+fn test_stdin_reload_uses_buffered_content_as_markdown() {
+    let mut model = create_stdin_model("# Piped\n\nbody text");
+    model.reload_from_disk().unwrap();
+    assert!(model.document.source().contains("# Piped"));
+    assert_eq!(model.document.headings().len(), 1);
+}
+
+#[test]
+fn test_stdin_document_is_not_editable() {
+    let model = create_stdin_model("# Piped");
+    assert!(!model.can_edit());
+    let model = update(model, Message::EnterEditMode);
+    assert!(!model.editor_mode);
+}
+
+#[test]
+fn test_go_back_to_stdin_document_restores_piped_content() {
+    let dir = tempdir().unwrap();
+    std::fs::write(dir.path().join("next.md"), "# Next\n\nLoaded").unwrap();
+    let piped = "[Next](next.md)\n\n# Piped";
+    let mut model = create_stdin_model(piped);
+    model.reload_from_disk().unwrap();
+    model.base_dir = dir.path().to_path_buf();
+    let link_line = model.document.links()[0].line;
+    let mut watcher = None;
+
+    let msg = Message::FollowLinkAtLine(link_line, None);
+    model = update(model, msg.clone());
+    App::handle_message_side_effects(&mut model, &mut watcher, &msg);
+    assert_eq!(model.file_path, dir.path().join("next.md"));
+
+    model = update(model, Message::GoBack);
+    App::handle_message_side_effects(&mut model, &mut watcher, &Message::GoBack);
+    assert_eq!(model.file_path, PathBuf::from(super::STDIN_PATH));
+    assert!(model.document.source().contains("# Piped"));
+}
+
+#[test]
+fn test_toggle_watch_on_stdin_document_stays_disabled() {
+    let model = create_stdin_model("# Piped");
+    let model = update(model, Message::ToggleWatch);
+    assert!(!model.watch_enabled);
+}

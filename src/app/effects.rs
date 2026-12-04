@@ -29,7 +29,9 @@ impl App {
     ) {
         match msg {
             Message::ToggleWatch => {
-                if model.watch_enabled {
+                if model.is_stdin_path(&model.file_path) {
+                    model.show_toast(ToastLevel::Warning, "Watch unavailable for stdin");
+                } else if model.watch_enabled {
                     match Self::make_file_watcher(&model.file_path) {
                         Ok(watcher) => {
                             *file_watcher = Some(watcher);

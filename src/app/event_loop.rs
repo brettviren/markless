@@ -151,7 +151,10 @@ impl App {
                 layout_width
             ),
         );
-        let (document, effective_file) = if let Some(ref file) = initial_file {
+        let (document, effective_file) = if self.stdin_content.is_some() {
+            // Parsed below by `reload_from_disk`, which serves the stdin buffer.
+            (crate::document::Document::empty(), self.file_path.clone())
+        } else if let Some(ref file) = initial_file {
             let raw_bytes = std::fs::read(file)?;
             let doc = crate::document::prepare_document_from_bytes_with_widths(
                 file,
@@ -169,7 +172,7 @@ impl App {
         // Create initial model
         let mut model =
             Model::new(effective_file, document, (size.width, size.height)).with_picker(picker);
-        model.watch_enabled = self.watch_enabled;
+        model.watch_enabled = self.watch_enabled && self.stdin_content.is_none();
         model.mouse_enabled = self.mouse_enabled;
         model.toc_visible = toc_visible;
         model.image_mode = self.image_mode;
@@ -181,6 +184,12 @@ impl App {
             .config_global_path
             .clone_from(&self.config_global_path);
         model.config_local_path.clone_from(&self.config_local_path);
+        if let Some(content) = self.stdin_content.take() {
+            model.stdin_content = Some(content);
+            if let Err(err) = model.reload_from_disk() {
+                model.show_toast(ToastLevel::Warning, format!("Failed to read stdin: {err}"));
+            }
+        }
 
         // Initialize browse mode
         if self.browse_mode {

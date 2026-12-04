@@ -8,8 +8,11 @@
 //! markless README.md
 //! markless --watch README.md
 //! markless --no-toc README.md
+//! cat README.md | markless
+//! curl -s https://example.com/doc.md | markless -
 //! ```
 
+use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
@@ -20,8 +23,9 @@ use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 
 use markless::app::App;
 use markless::config::{
-    ConfigFlags, ImageMode, ThemeMode, clear_config_flags, global_config_path, load_config_flags,
-    local_override_path, parse_flag_tokens, save_config_flags,
+    ConfigFlags, ImageMode, InputSource, ThemeMode, clear_config_flags, global_config_path,
+    load_config_flags, local_override_path, parse_flag_tokens, resolve_input_source,
+    save_config_flags,
 };
 use markless::highlight::{HighlightBackground, set_background_mode};
 use markless::perf;
@@ -32,9 +36,10 @@ use markless::term_query::{parse_osc11_reply, read_osc_response};
 #[derive(Parser, Debug)]
 #[command(name = "markless", version, about, long_about = None)]
 struct Cli {
-    /// Markdown file or directory to view
-    #[arg(value_name = "PATH", default_value = ".")]
-    path: PathBuf,
+    /// Markdown file or directory to view, or `-` to read markdown from stdin.
+    /// If omitted, reads stdin when it is piped, otherwise browses the current directory.
+    #[arg(value_name = "PATH")]
+    path: Option<PathBuf>,
 
     /// Watch file for changes and auto-reload
     #[arg(short, long)]
@@ -287,18 +292,30 @@ fn main() -> Result<()> {
         ThemeMode::Dark => set_background_mode(Some(HighlightBackground::Dark)),
     }
 
-    // Verify path exists
-    if !cli.path.exists() {
-        anyhow::bail!("Path not found: {}", cli.path.display());
-    }
+    let (path, stdin_content) = match resolve_input_source(cli.path, std::io::stdin().is_terminal())
+    {
+        InputSource::Stdin => {
+            let mut buf = Vec::new();
+            std::io::stdin()
+                .read_to_end(&mut buf)
+                .context("Failed to read markdown from stdin")?;
+            (PathBuf::from(markless::app::STDIN_PATH), Some(buf))
+        }
+        InputSource::Path(path) => {
+            if !path.exists() {
+                anyhow::bail!("Path not found: {}", path.display());
+            }
+            (path, None)
+        }
+    };
 
-    let is_directory = cli.path.is_dir();
+    let is_directory = stdin_content.is_none() && path.is_dir();
 
     // Run the application
     // Normalize editor: empty string from --no-editor becomes None
     let editor = effective.editor.filter(|e| !e.is_empty());
 
-    let mut app = App::new(cli.path)
+    let mut app = App::new(path)
         .with_watch(effective.watch)
         .with_mouse_enabled(effective.mouse_select || !effective.no_mouse_select)
         .with_toc_visible(effective.toc && !effective.no_toc)
@@ -316,6 +333,10 @@ fn main() -> Result<()> {
                 None
             },
         );
+
+    if let Some(content) = stdin_content {
+        app = app.with_stdin_content(content);
+    }
 
     app.run().context("Application error")
 }

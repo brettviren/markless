@@ -22,6 +22,7 @@ pub(super) fn hash_bytes(bytes: &[u8]) -> u64 {
     hasher.finish()
 }
 
+use super::STDIN_PATH;
 use super::update::{closest_heading_to_line, refresh_search_matches};
 
 /// The complete application state.
@@ -149,6 +150,8 @@ pub struct Model {
     pub editor_scroll_offset: usize,
     /// Hash of the file on disk when edit mode was entered (for conflict detection)
     pub editor_disk_hash: Option<u64>,
+    /// Markdown read from stdin, served whenever `file_path` is [`STDIN_PATH`].
+    pub stdin_content: Option<Vec<u8>>,
     /// Whether the file on disk has changed since edit mode was entered
     pub editor_disk_conflict: bool,
     /// Set after first save attempt when disk conflict detected; allows second save to force
@@ -240,6 +243,7 @@ impl Model {
             editor_buffer: None,
             editor_scroll_offset: 0,
             editor_disk_hash: None,
+            stdin_content: None,
             editor_disk_conflict: false,
             save_confirmed: false,
             quit_confirmed: false,
@@ -711,6 +715,22 @@ impl Model {
         Ok(())
     }
 
+    /// Whether `path` refers to the buffered stdin document.
+    pub(super) fn is_stdin_path(&self, path: &Path) -> bool {
+        self.stdin_content.is_some() && path.as_os_str() == STDIN_PATH
+    }
+
+    /// Read the bytes for `path`, serving buffered stdin content for
+    /// [`STDIN_PATH`] instead of touching the filesystem.
+    fn read_source(&self, path: &Path) -> Result<Vec<u8>> {
+        if self.is_stdin_path(path)
+            && let Some(bytes) = &self.stdin_content
+        {
+            return Ok(bytes.clone());
+        }
+        Ok(std::fs::read(path)?)
+    }
+
     /// Build a `Document` from raw file bytes, respecting current mermaid and
     /// image-layout settings.
     fn document_from_bytes(&self, path: &Path, raw_bytes: Vec<u8>) -> Result<Document> {
@@ -725,7 +745,7 @@ impl Model {
             Ok(s) => s,
             Err(e) => e.to_string(),
         };
-        let is_md = is_markdown_ext(&path.to_string_lossy());
+        let is_md = is_markdown_ext(&path.to_string_lossy()) || self.is_stdin_path(path);
         let content = crate::document::prepare_content(path, text.clone());
         let was_wrapped = content != text;
         // Use the markdown parser for .md files and for files that
@@ -758,7 +778,7 @@ impl Model {
     /// Returns an error if the file cannot be read or the document
     /// fails to parse.
     pub fn load_file(&mut self, path: &Path) -> Result<()> {
-        let raw_bytes = std::fs::read(path)?;
+        let raw_bytes = self.read_source(path)?;
         let document = self.document_from_bytes(path, raw_bytes)?;
         self.file_path = path.to_path_buf();
         self.base_dir = path
@@ -807,7 +827,9 @@ impl Model {
     /// the text-editable whitelist or is recognized by syntect, AND whose
     /// content is not binary (hex mode).  All other files are rejected.
     pub fn can_edit(&self) -> bool {
-        crate::document::is_editable_file(&self.file_path) && !self.document.is_hex_mode()
+        !self.is_stdin_path(&self.file_path)
+            && crate::document::is_editable_file(&self.file_path)
+            && !self.document.is_hex_mode()
     }
 
     /// Whether the editor has unsaved changes.
@@ -882,8 +904,8 @@ impl Model {
         };
         let old_mermaid_sources = self.document.mermaid_sources().clone();
         let old_math_sources = self.document.math_sources().clone();
-        let raw_bytes = std::fs::read(&self.file_path)?;
         let path = self.file_path.clone();
+        let raw_bytes = self.read_source(&path)?;
         let document = self.document_from_bytes(&path, raw_bytes)?;
         self.document = document;
 
@@ -1107,6 +1129,7 @@ impl Default for Model {
             editor_buffer: None,
             editor_scroll_offset: 0,
             editor_disk_hash: None,
+            stdin_content: None,
             editor_disk_conflict: false,
             save_confirmed: false,
             quit_confirmed: false,

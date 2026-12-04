@@ -308,7 +308,10 @@ pub fn update(mut model: Model, msg: Message) -> Model {
 
         // File watching
         Message::ToggleWatch => {
-            model.watch_enabled = !model.watch_enabled;
+            // Stdin content has no file on disk to watch.
+            if !model.is_stdin_path(&model.file_path) {
+                model.watch_enabled = !model.watch_enabled;
+            }
         }
         Message::ToggleTableWrap => {
             model.table_wrap = !model.table_wrap;

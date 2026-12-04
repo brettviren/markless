@@ -52,9 +52,13 @@ cargo install markless
 ```bash
 markless README.md          # View a file
 markless .                  # Browse current directory
-markless                    # Browse current directory (default)
+markless                    # Browse current directory (when stdin is a terminal)
 markless src/               # Browse a directory
+cat notes.md | markless     # Read markdown from stdin (piped, no PATH)
+some-cmd | markless -       # Read markdown from stdin (explicit `-`)
 ```
+
+Markdown can be piped in on stdin: pass `-` as the path, or omit the path while stdin is not a terminal. Keyboard input is still read from the terminal. Relative links and images resolve against the current directory. Watching (`--watch`) and editing are disabled for stdin content since there is no file behind it.
 
 When given a directory, markless opens in browse mode: the sidebar shows the file listing and the first markdown file (or first file) is previewed automatically. Navigate with arrow keys, press Enter to open, and Backspace to go to the parent directory.
 
