@@ -340,13 +340,13 @@ impl App {
                 KeyCode::Char('h') | KeyCode::Left => Some(Message::TocCollapse),
                 KeyCode::Backspace if model.browse_mode => Some(Message::TocCollapse),
                 KeyCode::Char('l') | KeyCode::Right => Some(Message::TocExpand),
-                KeyCode::Tab | KeyCode::Esc => Some(Message::SwitchFocus),
+                KeyCode::Tab => Some(Message::SwitchFocus),
+                KeyCode::Esc | KeyCode::Char('q') => Some(Message::Quit),
                 KeyCode::Char('?') | KeyCode::F(1) => Some(Message::ToggleHelp),
                 KeyCode::Char('t') => Some(Message::ToggleToc),
                 KeyCode::Char('B') => Some(Message::EnterBrowseMode),
                 KeyCode::Char('F') => Some(Message::EnterFileMode),
                 KeyCode::Char('e') => Some(Message::EnterEditMode),
-                KeyCode::Char('q') => Some(Message::Quit),
                 _ => None,
             };
         }
@@ -383,14 +383,11 @@ impl App {
             // File
             KeyCode::Char('?') | KeyCode::F(1) => Some(Message::ToggleHelp),
 
-            // Search
-            KeyCode::Esc => Some(Message::ClearSearch),
-
             // Go back to the file/position visited before the last followed link
             KeyCode::Backspace => Some(Message::GoBack),
 
-            // Quit
-            KeyCode::Char('q') => Some(Message::Quit),
+            // Quit (Esc clears an active search earlier, when search input is open)
+            KeyCode::Esc | KeyCode::Char('q') => Some(Message::Quit),
 
             _ => None,
         }

@@ -465,6 +465,40 @@ fn test_ctrl_q_quits_in_search_mode() {
 }
 
 #[test]
+fn test_esc_quits_in_normal_mode() {
+    let model = create_test_model();
+    let msg = App::handle_key(
+        event::KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        &model,
+    );
+    assert_eq!(msg, Some(Message::Quit));
+}
+
+#[test]
+fn test_esc_quits_when_toc_focused() {
+    let model = create_test_model();
+    let model = update(model, Message::ToggleTocFocus);
+    assert!(model.toc_visible);
+    assert!(model.toc_focused);
+    let msg = App::handle_key(
+        event::KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        &model,
+    );
+    assert_eq!(msg, Some(Message::Quit));
+}
+
+#[test]
+fn test_esc_clears_search_when_search_input_active() {
+    let model = create_test_model();
+    let model = update(model, Message::StartSearch);
+    let msg = App::handle_key(
+        event::KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        &model,
+    );
+    assert_eq!(msg, Some(Message::ClearSearch));
+}
+
+#[test]
 fn test_resize_updates_viewport() {
     let model = create_test_model();
     let model = update(model, Message::Resize(120, 40));

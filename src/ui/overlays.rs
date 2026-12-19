@@ -145,7 +145,7 @@ pub fn render_help_overlay(model: &Model, frame: &mut Frame, area: Rect) {
     all_lines.push(Line::raw("  L                   Toggle table cell wrap"));
     all_lines.push(Line::raw("  r / R               Reload file"));
     all_lines.push(Line::raw("  o                   Open visible links (1-9)"));
-    all_lines.push(Line::raw("  q / Ctrl-c / Ctrl-q Quit"));
+    all_lines.push(Line::raw("  q / Esc / Ctrl-c / Ctrl-q Quit"));
     all_lines.push(Line::raw("  ? / F1              Toggle help"));
     all_lines.push(Line::raw("  Mouse drag          Select lines + copy"));
     all_lines.push(Line::raw(""));
